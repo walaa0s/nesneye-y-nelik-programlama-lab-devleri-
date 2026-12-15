@@ -1,4 +1,4 @@
-# nesneye-y-nelik-programlama-lab-devleri-
+# nesneye-y-nelik-programlama-lab-hafta4
 ### Akıllı Ev Otomasyon Sistemi (C#)
 
 ## Projenin Amacı
