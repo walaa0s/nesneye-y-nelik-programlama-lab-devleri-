@@ -1,0 +1,254 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+
+namespace AkilliEvOtomasyonu
+{
+    // --- 1. SOYUTLAMA VE KALITIM (OOP & SOLID - OCP) ---
+    abstract class Cihaz
+    {
+        public int Id { get; set; }
+        public string Isim { get; set; }
+        public bool AcikMi { get; private set; } = false;
+
+        public Cihaz(int id, string isim)
+        {
+            Id = id;
+            Isim = isim;
+        }
+
+        public void Ac() => AcikMi = true;
+        public void Kapat() => AcikMi = false;
+
+        public abstract void Ayarla(int deger);
+        public abstract string DurumBilgisi();
+    }
+
+    class Lamba : Cihaz
+    {
+        public int Parlaklik { get; private set; } = 50; // Varsayılan %50
+
+        public Lamba(int id, string isim) : base(id, isim) { }
+
+        public override void Ayarla(int deger)
+        {
+            if (!AcikMi)
+                throw new Exception("Kapalı lamba ayarlanamaz! Önce lambayı açın.");
+            if (deger < 0 || deger > 100)
+                throw new Exception("Parlaklık 0 ile 100 arasında olmalıdır.");
+
+            Parlaklik = deger;
+        }
+
+        public override string DurumBilgisi()
+        {
+            string durum = AcikMi ? "Açık" : "Kapalı";
+            return \$"[Lamba] ID: {Id} | {Isim} | Durum: {durum} | Parlaklık: %{Parlaklik}";
+        }
+    }
+
+    class Klima : Cihaz
+    {
+        public int Sicaklik { get; private set; } = 24; // Varsayılan 24°C
+
+        public Klima(int id, string isim) : base(id, isim) { }
+
+        public override void Ayarla(int deger)
+        {
+            if (!AcikMi)
+                throw new Exception("Kapalı klima ayarlanamaz! Önce klimayı açın.");
+            if (deger < 16 || deger > 30)
+                throw new Exception("Sıcaklık 16°C ile 30°C arasında olmalıdır.");
+
+            Sicaklik = deger;
+        }
+
+        public override string DurumBilgisi()
+        {
+            string durum = AcikMi ? "Açık" : "Kapalı";
+            return \$"[Klima] ID: {Id} | {Isim} | Durum: {durum} | Sıcaklık: {Sicaklik}°C";
+        }
+    }
+
+    class GuvenlikSistemi : Cihaz
+    {
+        public GuvenlikSistemi(int id, string isim) : base(id, isim) { }
+
+        public override void Ayarla(int deger)
+        {
+            throw new Exception("Güvenlik sistemi ayarlanabilir bir cihaz değildir!");
+        }
+
+        public override string DurumBilgisi()
+        {
+            string durum = AcikMi ? "Aktif (Açık)" : "Devre Dışı (Kapalı)";
+            return \$"[Güvenlik] ID: {Id} | {Isim} | Durum: {durum}";
+        }
+    }
+
+    // --- 2. DOSYA YÖNETİMİ (SOLID - SRP: Tek Sorumluluk) ---
+    static class DosyaYoneticisi
+    {
+        private static readonly string DosyaAdi = "islem_gecmisi.txt";
+
+        public static void KayitEkle(string mesaj)
+        {
+            File.AppendAllText(DosyaAdi, mesaj + Environment.NewLine);
+        }
+
+        public static void GecmisiGoster()
+        {
+            if (!File.Exists(DosyaAdi))
+            {
+                Console.WriteLine("\n[BİLGİ] Henüz kayıt bulunamadı.");
+                return;
+            }
+
+            string icerik = File.ReadAllText(DosyaAdi);
+            Console.WriteLine("\n--- İŞLEM GEÇMİŞİ ---");
+            Console.WriteLine(string.IsNullOrWhiteSpace(icerik) ? "Henüz kayıt bulunamadı." : icerik);
+        }
+    }
+
+    // --- 3. EV OTOMASYON YÖNETİCİSİ ---
+    class AkilliEv
+    {
+        public Dictionary<int, Cihaz> Cihazlar { get; } = new Dictionary<int, Cihaz>();
+
+        public AkilliEv()
+        {
+            // Final kontrolü testi için hazır cihazlar
+            CihazEkle(new Lamba(1, "Salon Lambası"), false);
+            CihazEkle(new Klima(2, "Salon Kliması"), false);
+            CihazEkle(new GuvenlikSistemi(3, "Ev Güvenliği"), false);
+        }
+
+        public void CihazEkle(Cihaz cihaz, bool kayitTut = true)
+        {
+            if (Cihazlar.ContainsKey(cihaz.Id))
+                throw new Exception(\$"ID {cihaz.Id} zaten mevcut! Farklı bir kimlik girin.");
+
+            Cihazlar[cihaz.Id] = cihaz;
+            if (kayitTut)
+                DosyaYoneticisi.KayitEkle(\$"Eklendi: {cihaz.Isim} (ID: {cihaz.Id})");
+        }
+
+        public Cihaz CihazBul(int id)
+        {
+            if (!Cihazlar.ContainsKey(id))
+                throw new Exception("Bu kimliğe (ID) sahip bir cihaz bulunamadı!");
+
+            return Cihazlar[id];
+        }
+
+        public void SenaryoCalistir(int secim)
+        {
+            if (secim == 1) // Evden Çıkış Senaryosu
+            {
+                foreach (var c in Cihazlar.Values)
+                {
+                    if (c is Lamba || c is Klima) c.Kapat();
+                    else if (c is GuvenlikSistemi) c.Ac();
+                }
+                string mesaj = "Senaryo Çalıştırıldı: Evden Çıkış (Lambalar/Klimalar kapandı, Güvenlik açıldı)";
+                Console.WriteLine("\n" + mesaj);
+                DosyaYoneticisi.KayitEkle(mesaj);
+            }
+            else if (secim == 2) // Eve Dönüş Senaryosu
+            {
+                foreach (var c in Cihazlar.Values)
+                {
+                    if (c is GuvenlikSistemi) c.Kapat();
+                    else if (c is Lamba) c.Ac();
+                }
+                string mesaj = "Senaryo Çalıştırıldı: Eve Dönüş (Güvenlik kapandı, Lambalar açıldı)";
+                Console.WriteLine("\n" + mesaj);
+                DosyaYoneticisi.KayitEkle(mesaj);
+            }
+            else
+            {
+                throw new Exception("Geçersiz senaryo seçimi!");
+            }
+        }
+    }
+
+    // --- 4. ANA MENÜ VE HATA YÖNETİMİ ---
+    class Program
+    {
+        static void Main()
+        {
+            AkilliEv ev = new AkilliEv();
+
+            while (true)
+            {
+                Console.WriteLine("\n=== AKILLI EV OTOMASYONU ===");
+                Console.WriteLine("1 - Cihazlari Listele");
+                Console.WriteLine("2 - Cihaz Ekle");
+                Console.WriteLine("3 - Cihaz Ac");
+                Console.WriteLine("4 - Cihaz Kapat");
+                Console.WriteLine("5 - Cihaz Ayarla");
+                Console.WriteLine("6 - Senaryo Calistir");
+                Console.WriteLine("7 - Islem Gecmisini Goster");
+                Console.WriteLine("0 - Cikis");
+                Console.Write("Seçiminiz: ");
+
+                try
+                {
+                    int secim = int.Parse(Console.ReadLine() ?? "");
+
+                    if (secim == 0)
+                    {
+                        Console.WriteLine("Programdan çıkılıyor...");
+                        break;
+                    }
+                    else if (secim == 1)
+                    {
+                        Console.WriteLine("\n--- CİHAZ LİSTESİ ---");
+                        foreach (var c in ev.Cihazlar.Values)
+                            Console.WriteLine(c.DurumBilgisi());
+                    }
+                    else if (secim == 2)
+                    {
+                        Console.WriteLine("Cihaz Tipi: 1-Lamba | 2-Klima | 3-Güvenlik");
+                        Console.Write("Tip seçin: ");
+                        int tip = int.Parse(Console.ReadLine() ?? "");
+
+                        Console.Write("Cihaz ID (Sayı): ");
+                        int id = int.Parse(Console.ReadLine() ?? "");
+
+                        Console.Write("Cihaz Adı: ");
+                        string isim = Console.ReadLine() ?? "İsimsiz Cihaz";
+
+                        if (tip == 1) ev.CihazEkle(new Lamba(id, isim));
+                        else if (tip == 2) ev.CihazEkle(new Klima(id, isim));
+                        else if (tip == 3) ev.CihazEkle(new GuvenlikSistemi(id, isim));
+                        else
+                        {
+                            Console.WriteLine("[HATA] Geçersiz cihaz tipi!");
+                            continue;
+                        }
+                        Console.WriteLine("Cihaz başarıyla eklendi.");
+                    }
+                    else if (secim == 3)
+                    {
+                        Console.Write("Açılacak Cihaz ID: ");
+                        int id = int.Parse(Console.ReadLine() ?? "");
+                        Cihaz c = ev.CihazBul(id);
+                        c.Ac();
+                        string mesaj = \$"Açıldı: {c.Isim}";
+                        Console.WriteLine(mesaj);
+                        DosyaYoneticisi.KayitEkle(mesaj);
+                    }
+                    else if (secim == 4)
+                    {
+                        Console.Write("Kapatılacak Cihaz ID: ");
+                        int id = int.Parse(Console.ReadLine() ?? "");
+                        Cihaz c = ev.CihazBul(id);
+                        c.Kapat();
+                        string mesaj = \$"Kapatıldı: {c.Isim}";
+                        Console.WriteLine(mesaj);
+                        DosyaYoneticisi.KayitEkle(mesaj);
+                    }
+                    else if (secim == 5)
+                    {
+                        Console.Write("Ayarlanacak Cihaz ID: ");
