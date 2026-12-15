@@ -1,0 +1,1 @@
+# nesneye-y-nelik-programlama-lab-devleri-
